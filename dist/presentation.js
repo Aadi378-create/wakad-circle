@@ -26,7 +26,7 @@ async function sendOTP(){
 function authMessage(err){const errors={'auth/invalid-verification-code':'That code is incorrect. Please try again.','auth/code-expired':'The code has expired. Request a new OTP.','auth/too-many-requests':'Too many requests. Please wait and try later.','auth/unauthorized-domain':'This domain needs to be authorized in Firebase.','auth/billing-not-enabled':'SMS requires billing to be enabled in Firebase.','auth/invalid-phone-number':'Enter a valid 10-digit mobile number.','auth/network-request-failed':'Connection lost. Please try again.'};return errors[err.code]||err.message||'Unable to sign in. Please try again.'}
 window.WK={
   login,
-  receiveProducts(ps){products=ps;render();if(admin)renderAdmin();if(!$('#drawer').hidden)drawCart()},
+  receiveProducts(ps){products=ps;render();const editing=document.activeElement?.closest('#inventory input');if(admin&&!editing)renderAdmin();if(!$('#drawer').hidden)drawCart()},
   receiveOrders(os){orders=os.sort((a,b)=>String(b.date).localeCompare(String(a.date)));if(admin)renderAdmin()},
   cloudReady(){updateStatus();},
   authChanged(){updateStatus();if(admin&&!window.WKCloud?.owner)toggleAdmin();},
@@ -37,7 +37,7 @@ window.WK={
   }
 };
 $('#signinbutton').onclick=()=>{if(!cloudConfigured&&window.WK_FIREBASE_PROJECT){location.href=location.pathname+'?mode=live';return}login()};
-const modeButton=document.createElement('button');modeButton.id='modebutton';modeButton.textContent=cloudConfigured?'Presentation mode':'Firebase mode';modeButton.onclick=()=>{location.href=location.pathname+(cloudConfigured?'':'?mode=live')};$('.demo-toolbar>div').prepend(modeButton);
+const modeButton=document.createElement('button');modeButton.id='modebutton';modeButton.textContent=cloudConfigured?'Presentation mode':'Firebase mode';modeButton.onclick=()=>{location.href=location.pathname+(cloudConfigured?'?mode=demo':'?mode=live')};$('.demo-toolbar>div').prepend(modeButton);
 let tourStep=0;
 const tourSteps=[
   {title:'Your kirana, on a screen.',text:'Show the shopkeeper familiar products, categories, and prices. Customers can search and fill a basket in seconds.',action:'Show a customer basket',target:'.hero'},

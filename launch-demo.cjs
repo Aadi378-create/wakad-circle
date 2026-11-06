@@ -1,6 +1,6 @@
 const {spawn,execFile}=require('node:child_process');
 const http=require('node:http');
-const url='http://localhost:4173';
+const url='http://localhost:4173/?mode=demo';
 function open(){execFile('explorer.exe',[url]);console.log('Wakad Kissan demo opened: '+url)}
 http.get(url,res=>{res.resume();open()}).on('error',()=>{
   const server=spawn(process.execPath,['server.cjs'],{cwd:__dirname,detached:true,stdio:'ignore',windowsHide:true});server.unref();

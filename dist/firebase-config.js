@@ -8,5 +8,5 @@ window.WK_FIREBASE_PROJECT = {
   appId:'1:114726270849:web:4277f0fdb91859675b9a80'
 };
 // Keep the presentation isolated from shared stock and real phone numbers.
-window.WK_FIREBASE_CONFIG = new URLSearchParams(location.search).get('mode')==='live' ? window.WK_FIREBASE_PROJECT : null;
+window.WK_FIREBASE_CONFIG = new URLSearchParams(location.search).get('mode')!=='demo' ? window.WK_FIREBASE_PROJECT : null;
 window.WK_FUNCTIONS_REGION = 'asia-south1';

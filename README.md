@@ -1,23 +1,23 @@
 # Wakad Kissan
 
-A responsive kirana commerce prototype with category/search filters, price sorting, cart, address validation, cash-on-delivery demo checkout, stock deduction, product creation, price and inventory editing, and order status management.
+India-focused kirana prototype for phones and laptops. Live storefront: https://wakad-kissan.web.app/.
 
-Run `node server.cjs` and visit http://localhost:4173.
+Shared Firebase catalog, prices, stock, cash-on-delivery orders and order management. Prices are in ₹, phone sign-in uses +91, and the database/backend use Mumbai. Shopkeeper access uses a server-issued custom claim. Free delivery begins at ₹200; below that delivery is ₹25. Current delivery PIN: 411057.
 
 Double-click `Start Demo.cmd` on this PC to open the presentation. Click **Start shopkeeper demo** for a five-step guided walkthrough. Presentation data is browser-local, requires no SMS, and sends no real orders. Free delivery begins at ₹200; below that the fee is ₹25.
 
 ## Firebase mode
 
-The registered Firebase project is `wakad-kissan`. Its public web configuration is in `dist/firebase-config.js`. Use the **Firebase mode** button or `?mode=live` to load Firebase Authentication and Firestore. Presentation mode stays separate from cloud records.
+The registered Firebase project is `wakad-kissan`. Its public web configuration is in `dist/firebase-config.js`. The app opens in live mode; use **Presentation mode** or `?mode=demo` for browser-local sample data. Install the web app using the browser install menu or the Install app button. An internet connection is required for shared data and writes.
 
 The code includes Phone OTP with reCAPTCHA, resend cooldown, error handling and sign-out; realtime Firestore reads; and callable backend functions for price changes, product creation, stock deduction and order management. Firebase rules prohibit direct client writes. Orders use server catalog prices and an atomic stock transaction; a request ID prevents duplicate checkout submissions.
 
-To finish deployment after billing and Firebase CLI sign-in:
+## Develop, test and deploy
 
-1. Enable the Blaze plan for SMS and Cloud Functions. Enable Phone authentication, authorize the deployed storefront domain, and allow India in the SMS region policy.
-2. Run `npx firebase-tools login`, then `npm --prefix functions install`.
-3. Run `npx firebase-tools deploy --only firestore:rules,functions --project wakad-kissan`.
-4. Sign in to the app with the shopkeeper's phone number. An authorized Admin environment must apply the `shopkeeper: true` custom claim, using `scripts/set-shopkeeper.cjs` or the Firebase Admin SDK. A public user cannot self-assign this role.
-5. Sign out and back in, then seed the empty catalog from the shopkeeper workspace.
+Use Node 22. Run `npm ci --prefix functions --ignore-scripts`, `npm run check`, `npm test`, and `npm run audit:dependencies`. Run `npm start` to serve locally at http://localhost:4173/. After checks pass, sign in through the official Firebase CLI and deploy with `npx firebase-tools deploy --project wakad-kissan`.
 
-Do not store service-account files or CLI authorization codes in this repository. No payment gateway is included; checkout uses cash on delivery. Firebase setup and end-to-end SMS must be verified before real orders are accepted.
+Catalog edits in Manage shop sync through Firebase without a code release or app-store update. GitHub CI runs checks on pushes; no deployment credential is stored in GitHub. An authorized project administrator assigns the `shopkeeper: true` custom claim using the Admin SDK scripts; customers cannot self-assign it.
+
+Read [operations](docs/OPERATIONS.md), [hosting and cost estimate](docs/HOSTING-AND-COSTS.md), [Play release readiness](docs/PLAY-RELEASE.md), and [audit report](docs/AUDIT-REPORT.md).
+
+Never commit Admin credentials, CLI authorization codes, OTPs, or Android signing keys. The older ChatGPT Sites deployment remains owner-private; Firebase Hosting provides ordinary phone/laptop access. The installable web app is not a Google Play release. Checkout uses cash on delivery; there is no payment gateway.
