@@ -46,16 +46,22 @@ checkout=function(){
   if($('#chooseaddress'))$('#chooseaddress').onclick=()=>{checkoutDraft=Object.fromEntries(new FormData($('#circlecheckout')));manageAddresses('checkout')};
   $$('[data-fulfillment]').forEach(button=>button.onclick=event=>{event.stopPropagation();checkoutDraft=Object.fromEntries(new FormData($('#circlecheckout')));setFulfillment(button.dataset.fulfillment);checkout()});
   $('#circlecheckout').onsubmit=async event=>{
-    event.preventDefault();const data=Object.fromEntries(new FormData(event.target));checkoutDraft=data;
+    event.preventDefault();if(checkoutSubmitting)return;const data=Object.fromEntries(new FormData(event.target));checkoutDraft=data;
     if(fulfillment==='delivery'&&!currentAddress())return manageAddresses('checkout');
     const payload={expectedTotal:checkoutTotal,name:data.name,fulfillment,paymentChoice:data.paymentChoice,...(fulfillment==='pickup'?{pickupMinutes:Number(data.pickupMinutes)}:{address:currentAddress().address,pin:currentAddress().pin})};
     const button=event.target.querySelector('button[type="submit"]')||event.target.querySelector('.primary');button.disabled=true;
     checkoutSubmitting=true;
+    const uid=window.WKCloud.user?.uid;let attempt;
     try{
-      checkoutRequestId||=crypto.randomUUID();const result=await window.WKCloud.placeOrder({...payload,requestId:checkoutRequestId,items:products.filter(p=>cart[p.id]).map(p=>({id:p.id,qty:cart[p.id]}))});
+      const orderPayload={...payload,items:products.filter(p=>cart[p.id]).map(p=>({id:p.id,qty:cart[p.id]}))};
+      attempt=await WCCart.checkoutAttempt(localStorage,uid,orderPayload,crypto,()=>window.confirm('Your previous checkout may have reached the store. Check My orders first. Start a different order anyway?'));
+      if(window.WKCloud.user?.uid!==uid)throw Error('Account changed. Please sign in again.');
+      const result=await window.WKCloud.placeOrder({...orderPayload,requestId:attempt.requestId});
+      WCCart.clearCheckoutAttempt(localStorage,attempt);
+      if(window.WKCloud.user?.uid!==uid)return;
       cart={};checkoutRequestId=null;checkoutDraft={};persist();render();closeCart();
       commerceModal('success',`<div class="order-success"><div>✓</div><h2>Sent to Wakad Circle.</h2><p>The shopkeeper is checking your order.</p><p class="form-note">${fulfillment==='pickup'?'Pickup request sent. Check My orders for acceptance and readiness.':'We’ll show acceptance and delivery progress in My orders.'}</p><b>${money(result.total)}</b><button class="primary wide" id="trackorder">Track my order</button></div>`);$('#trackorder').onclick=showCustomerOrders;
-    }catch(err){notify(err.message);button.disabled=false}finally{checkoutSubmitting=false}
+    }catch(err){if(attempt&&['functions/invalid-argument','functions/failed-precondition','functions/resource-exhausted'].includes(err.code))WCCart.clearCheckoutAttempt(localStorage,attempt);notify(err.message);button.disabled=false}finally{checkoutSubmitting=false}
   };
 };
 function showCustomerOrders(){
