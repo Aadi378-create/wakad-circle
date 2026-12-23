@@ -52,10 +52,12 @@ function extractMessages(obj,c,nowSeconds){
 }
 // Only the explicitly marked fixture is callable in this branch. Production is fail-closed,
 // even when credentials are supplied: persistent replay controls and verified account linking are not yet implemented.
-function createMetaWebhook({mode='disabled',config,http,resolveLinkedIdentity,agent,now=Date.now,supportRoute,timeoutMs,linkStore}={}){
- if(mode!=='fixture')return {status:'NOT_CONNECTED',handle:async()=>json(503,{status:'NOT_CONNECTED'})};
+function createMetaWebhook({mode='disabled',config,http,resolveLinkedIdentity,agent,now=Date.now,supportRoute,timeoutMs,linkStore,testRecipient}={}){
+ const sandbox=mode==='meta-test-sandbox';
+ if(mode!=='fixture'&&!sandbox)return {status:'NOT_CONNECTED',handle:async()=>json(503,{status:'NOT_CONNECTED'})};
  const c=checkConfig(config);
- if(!['verifyToken','appSecret','accessToken'].every(k=>c[k].startsWith('fixture-'))||typeof resolveLinkedIdentity!=='function'||agent?.status!=='SIMULATION_ONLY'||typeof supportRoute!=='string'||!/^https:\/\/wakad-circle\.web\.app\/?$/.test(supportRoute))throw Error('Only synthetic provider and verified local help route allowed in fixture');
+ if(sandbox&&(c.wabaId!=='1364834919046339'||c.phoneId!=='1549533331577899'||!senderId(testRecipient)||linkStore))throw Error('Invalid Wakad Meta test sandbox configuration');
+ if((!sandbox&&!['verifyToken','appSecret','accessToken'].every(k=>c[k].startsWith('fixture-')))||typeof resolveLinkedIdentity!=='function'||agent?.status!=='SIMULATION_ONLY'||typeof supportRoute!=='string'||!/^https:\/\/wakad-circle\.web\.app\/?$/.test(supportRoute))throw Error('Only synthetic provider and verified local help route allowed in fixture');
  const send=createGraphSender(c,http,{timeoutMs}),seen=new Map(),stopped=new Set(),recipientTails=new Map();
  async function handle(req){
   if(req?.method==='GET'){
@@ -70,6 +72,7 @@ function createMetaWebhook({mode='disabled',config,http,resolveLinkedIdentity,ag
   try{events=extractMessages(JSON.parse(raw.toString('utf8')),c,clock)}catch{return plain(400,'Invalid webhook')}
   let processed=0,duplicates=0,blocked=0;
   for(const m of events){
+   if(sandbox&&m.from!==testRecipient){blocked++;continue} // no replies, identity resolution or order side effects for outsiders
    const key=sha(c.wabaId+':'+c.phoneId+':'+m.id);
    if(seen.has(key)){duplicates++;continue}
    if(seen.size>=MAX_EVENTS){blocked++;continue} // no eviction/replay in fixture
@@ -92,13 +95,13 @@ function createMetaWebhook({mode='disabled',config,http,resolveLinkedIdentity,ag
     }
     // Linked fixture only. No unsolicited sends, payment details, marketing, or blind re-send.
     if(Math.floor(now()/1000)-m.timestamp>=WINDOW_SEC){seen.set(key,'expired');return;}
-    const outcome=await send(m.from,reply);if(outboxClaim)await linkStore.finalizeOutbox(outboxClaim,outcome.status);seen.set(key,outcome.status);processed++;
+    const outcome=await send(m.from,sandbox?'[Wakad test only — no real order] '+reply:reply);if(outboxClaim)await linkStore.finalizeOutbox(outboxClaim,outcome.status);seen.set(key,outcome.status);processed++;
    }catch{seen.set(key,'uncertain');blocked++;}});
    recipientTails.set(recipientKey,job);await job; if(recipientTails.get(recipientKey)===job)recipientTails.delete(recipientKey);
   }
   return json(200,{processed,duplicates,blocked}); // fixture acknowledgement; no repeated mutations/sends
  }
- return {status:'FIXTURE_ONLY_NOT_CONNECTED',handle};
+ return {status:sandbox?'META_TEST_SANDBOX_ONLY':'FIXTURE_ONLY_NOT_CONNECTED',handle};
 }
 // Adapter for a future explicitly mounted HTTP route. Never listens on a port itself.
 function createNodeWebhookHandler(webhook){
