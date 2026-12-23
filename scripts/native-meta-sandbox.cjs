@@ -15,7 +15,7 @@ async function createSandbox(env,transport,{now=Date.now}={}){
  const product=db.doc('products/898989');await db.runTransaction(async tx=>{if(!(await tx.get(product)).exists)tx.set(product,{id:898989,name:'Amul Taaza toned milk',unit:'500 ml',stock:10,price:250})});
  const {receive}=require('../functions/whatsapp.cjs'),sender=env.WAKAD_META_TEST_RECIPIENT,send=createGraphSender(config,transport);let stopped=false,tail=Promise.resolve();
  const seen=new Set(),text=(status,body)=>({status,contentType:'text/plain',body});
- const reply=async body=>{const clean='[DEMO ONLY – no real payment or order] '+body;await send(sender,clean)};
+ const reply=async body=>{const clean='[Rupesh Traders | DEMO ONLY – no real payment or order] '+body;await send(sender,clean)};
  async function handle(req){
   if(req.method==='GET'){const q=req.query;if(!(q instanceof URLSearchParams)||['hub.mode','hub.verify_token','hub.challenge'].some(k=>q.getAll(k).length!==1)||q.get('hub.mode')!=='subscribe'||!timingSafeEqual(createHash('sha256').update(q.get('hub.verify_token')||'').digest(),createHash('sha256').update(config.verifyToken).digest())||!/^\d{1,20}$/.test(q.get('hub.challenge')||''))return text(403,'Forbidden');return text(200,q.get('hub.challenge'))}
   if(req.method!=='POST')return text(405,'Method not allowed');
@@ -27,7 +27,7 @@ async function createSandbox(env,transport,{now=Date.now}={}){
     if(cmd==='stop'){stopped=true;await reply('Test replies stopped. START resumes.');return}
     if(cmd==='start'){stopped=false;await reply('Test replies resumed. Type HI.');return}
     if(stopped)return;
-    if(cmd==='help'||cmd==='human'||!permitted.test(cmd)){await reply('Synthetic guided demo only: HI, Demo Customer, 9888888888 (synthetic), PICKUP, 30, 2 amul taza doodh, YES, CART, CONFIRM, STATUS. For delivery use Synthetic Demo Address Wakad 411057 and DELIVERY. Never send personal info, actual UTR or bank payment.');return}
+    if(cmd==='help'||cmd==='human'||!permitted.test(cmd)){await reply('Rupesh Traders synthetic guided demo only: HI, Demo Customer, 9888888888 (synthetic), PICKUP, 30, 2 amul taza doodh, YES, CART, CONFIRM, STATUS. For delivery use Synthetic Demo Address Wakad 411057 and DELIVERY. Never send personal info, actual UTR or bank payment.');return}
     await receive(db,{id:m.id,from:synthetic,text:{body:cmd}},checkout,submit,async(_synthetic,body)=>reply(body),{ai:async()=>[],paymentInstruction:'SIMULATED UPI ONLY. Do not pay or send a real UTR.'});
    });tail=job.catch(()=>{});await tail;
   }

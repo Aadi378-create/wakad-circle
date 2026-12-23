@@ -1,4 +1,4 @@
-# Wakad Circle WhatsApp ordering
+# Rupesh Traders WhatsApp ordering for Wakad Circle
 
 Staged, disabled by default. No customer messages are sent during tests.
 

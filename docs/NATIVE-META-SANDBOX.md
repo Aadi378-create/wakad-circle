@@ -1,4 +1,4 @@
-# Native Codex WhatsApp sandbox (separate branch)
+# Rupesh Traders WhatsApp sandbox for Wakad Kissan (separate branch)
 
 Based on native Codex commit 80dc6f43b7fa2187dc9acca6a889aac93b6d6f0b. This branch preserves the natural-language matcher, exact pack/quantity confirmation, native canonical checkout, payment-state rules (delivery Rs 25 through Rs 500 inclusive), and owner dashboard order source.
 

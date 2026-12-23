@@ -95,7 +95,7 @@ function createMetaWebhook({mode='disabled',config,http,resolveLinkedIdentity,ag
     }
     // Linked fixture only. No unsolicited sends, payment details, marketing, or blind re-send.
     if(Math.floor(now()/1000)-m.timestamp>=WINDOW_SEC){seen.set(key,'expired');return;}
-    const outcome=await send(m.from,sandbox?'[Wakad test only — no real order] '+reply:reply);if(outboxClaim)await linkStore.finalizeOutbox(outboxClaim,outcome.status);seen.set(key,outcome.status);processed++;
+    const outcome=await send(m.from,sandbox?'[Rupesh Traders test only — no real order] '+reply:reply);if(outboxClaim)await linkStore.finalizeOutbox(outboxClaim,outcome.status);seen.set(key,outcome.status);processed++;
    }catch{seen.set(key,'uncertain');blocked++;}});
    recipientTails.set(recipientKey,job);await job; if(recipientTails.get(recipientKey)===job)recipientTails.delete(recipientKey);
   }

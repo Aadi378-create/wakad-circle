@@ -84,7 +84,7 @@ try{
    Write-Output 'PASS: local path, verification challenge, invalid token, raw HMAC, invalid signature, payload limit; fixture transport only.'
  }else{
    foreach($name in $names){[Environment]::SetEnvironmentVariable($name,$restore[$name],'Process')};$secretFields=$null
-   Write-Output 'Wakad test-only webhook listening on 127.0.0.1:8795/webhooks/whatsapp. Press Ctrl+C to stop. No public ingress configured.'
+   Write-Output 'Rupesh Traders test-only webhook listening on 127.0.0.1:8795/webhooks/whatsapp. Press Ctrl+C to stop. No public ingress configured.'
    while(!$worker.HasExited -and !$emulator.HasExited){Start-Sleep -Seconds 1}
    throw 'A sandbox process exited.'
  }
