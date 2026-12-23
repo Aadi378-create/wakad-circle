@@ -10,7 +10,7 @@ $root=Split-Path -Parent $PSScriptRoot
 $defaultVault=[IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'WakadMetaTest\config.dpapi.clixml'))
 $vault=[IO.Path]::GetFullPath($VaultPath)
 if($FixtureSelfTest -and ($vault -eq $defaultVault -or $EnableTestSends)){throw 'Fixture requires a separate vault; cannot send.'}
-if(!$FixtureSelfTest -and !$EnableTestSends){throw 'Explicit -EnableTestSends required for the approved test recipient.'}
+if($EnableTestSends){throw 'Meta is offline on this staging branch; only fixture tests are available.'};if(!$FixtureSelfTest){throw 'Fixture self-test required; no live launcher.'}
 if(!(Test-Path -LiteralPath $vault -PathType Leaf)){throw 'Secure config vault unavailable.'}
 $names=@('WAKAD_META_ACCESS_TOKEN','WAKAD_META_GRAPH_VERSION','WAKAD_META_APP_SECRET','WAKAD_META_VERIFY_TOKEN','WAKAD_META_TEST_RECIPIENT')
 $fixed=@{FIRESTORE_EMULATOR_HOST='127.0.0.1:8187';GCLOUD_PROJECT='demo-wakad-meta-sandbox';GOOGLE_CLOUD_PROJECT='demo-wakad-meta-sandbox';WHATSAPP_ENABLED='false';WAKAD_META_WABA_ID='1364834919046339';WAKAD_META_PHONE_ID='1549533331577899';WAKAD_META_APP_ID='1501175121341493';WAKAD_META_TEST_ENABLED='1';WAKAD_META_TEST_SEND='0';WAKAD_META_TEST_TRANSPORT='fixture'}

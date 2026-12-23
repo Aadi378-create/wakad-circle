@@ -2,16 +2,19 @@
 // Read-only and explicit user intent routing before native product matching.
 // Model classification is restricted to read-only intents; it cannot alter a basket or order.
 const {chat}=require('./chat.cjs'),{quote}=require('./domain.cjs');
+const SHOP_ROOT='https://wakad-circle.web.app/',SHOP_CATALOG=SHOP_ROOT+'#products-section';
+function websiteLink(kind){return kind==='catalog'?SHOP_CATALOG:SHOP_ROOT;}
 const norm=text=>text.trim().toLowerCase().replace(/[?!.,]+$/g,'').replace(/\s+/g,' ');
 const rupee=n=>'₹'+Number(n).toFixed(2);
 const fresh=(fulfillment='pickup')=>({step:'items',cart:[],name:'Demo Customer',fulfillment,...(fulfillment==='delivery'?{address:'Synthetic Demo Address Wakad 411057'}:{pickupMinutes:30})});
 const welcome='Hi there! 👋 I’m Rupesh Traders, your automated grocery assistant.\n\nFor the easiest self-service experience, visit our shop website to browse the full catalog, choose your packs and check out yourself.\n\nPrefer help here? I’m happy to answer questions or help build your basket. What can I get for you today?';
 function intent(text){
  const t=norm(text).replace(/^(?:please |can you |could you |would you )/,'').replace(/ please$/,'');
+ if(/^(human|human help|staff|talk to (?:a )?(?:real )?(?:human|person|staff)|speak to (?:a )?(?:person|human|staff)|customer service|contact(?: the)? store|support|real person|insaan se baat|स्टाफ से बात|मदद चाहिए इंसान से)$/.test(t))return 'human';
  if(/^(reorder|repeat(?: my| the)?(?: last| previous)? order|order (?:the )?same again|same as last time|buy again|repeat last order|phir se wahi order|वही ऑर्डर फिर से)$/.test(t))return 'reorder';
  if(/^(website|shop website|website link|send (?:me )?(?:the )?(?:website|link)|order online|open (?:the )?(?:website|shop)|shop online|webstore|वेबसाइट)$/.test(t))return 'website';
  if(/^(reset|start over|new order|naya order|फिर से|नया ऑर्डर)$/.test(t))return 'reset';
- if(/^(hello|hi|hey|hey there|namaste|namaskar|नमस्ते|हेलो|good (morning|evening|afternoon))\b/.test(t)&&t.split(' ').length<=4)return 'greet';
+ if(/^(hello|hi|hey|hey there|namaste|namaskar|नमस्ते|हेलो|good (morning|evening|afternoon))(?:\s|$)/.test(t)&&t.split(' ').length<=4)return 'greet';
  if(/^(help|commands|what can you do|how (does this work|do i order)|kaise order|मदद|कैसे ऑर्डर)/.test(t))return 'help';
  if(/^(status|track(?: my)? order|where(?: is|'s) my order|order status|is my order ready|mera order|order ka status|ऑर्डर का स्टेटस)$/.test(t))return 'status';
  if(/^(cart|basket|checkout|review(?: my)? (?:cart|basket|order)|show(?: me)? (?:my |the )?(?:cart|basket)|proceed to checkout|check out|bill(?: please)?|बिल|कार्ट)$/.test(t))return 'review';
@@ -31,8 +34,10 @@ function intent(text){
  if(/^\s*(?:option |number )?([1-5])$/.test(t)||/^(first|second|third|fourth|fifth)(?: one)?$/.test(t))return 'select';
  return 'unknown';
 }
-function createConversation({context,classify=async()=>null}){
- let state=fresh(),lastOrder=null,lastDraft=null,tail=Promise.resolve(),locale='en',turns=0,lastOffer=-10,websiteCTA=false;
+function createConversation({context,classify=async()=>null,initialSnapshot=null}){
+ let state=fresh(),lastOrder=null,lastDraft=null,tail=Promise.resolve(),locale='en',turns=0,lastOffer=-10,websiteCTA=false,websiteKind='root';
+ if(initialSnapshot){const s=structuredClone(initialSnapshot);if(!s.state||!Array.isArray(s.state.cart)||!['items','choose','confirm','ordered'].includes(s.state.step))throw Error('Invalid internal conversation snapshot');state=s.state;lastOrder=s.lastOrder||null;lastDraft=s.lastDraft||null;locale=s.locale==='hi'?'hi':'en';turns=Number.isSafeInteger(s.turns)?s.turns:0;lastOffer=Number.isSafeInteger(s.lastOffer)?s.lastOffer:-10;}
+ function snapshot(){return structuredClone({state,lastOrder,lastDraft,locale,turns,lastOffer});}
  const reviewState=()=>{if(state.step==='ordered')return 'That order has already been sent. Say STATUS for updates, or RESET for a new basket.';if(state.step==='choose')return 'Before reviewing the order, choose a listed pack, say YES to add it or NO to skip it. You can also ask what is already in your basket.';if(!state.cart.length)return 'Your basket is empty. Tell me a product and quantity to get started, like “two milk packs”.';return null};
  const list=()=>state.cart.map(p=>'• '+p.qty+' × '+p.name+' ('+p.unit+') — '+rupee(p.price*p.qty)).join('\n');
  function basket(){if(!state.cart.length)return 'Your basket is empty.'+(state.step==='choose'?' There’s a suggested pack waiting for your approval; say YES to add it or NO to skip it.':' Tell me what you’d like to buy.');const bill=quote(state.cart,new Map(state.cart.map(p=>[p.id,{...p,stock:p.qty}])),state.fulfillment,true);return 'Here’s what is in your basket:\n\n'+list()+'\n\nSubtotal '+rupee(bill.total-bill.deliveryFee)+(bill.deliveryFee?' + delivery '+rupee(bill.deliveryFee):'')+' = '+rupee(bill.total)+'.'+(state.step==='choose'?' There is also a pack awaiting your decision.':' You can review the full order before confirming.')};
@@ -99,13 +104,14 @@ function createConversation({context,classify=async()=>null}){
   return prefix+'Let’s check your order together.\n\n'+list()+'\n\n'+(state.fulfillment==='pickup'?'Pickup · in 30 min (demo)\nPay at the store':'Delivery · synthetic address\nSimulated prepaid UPI only')+'\nTotal: '+rupee(state.total)+'\n\nDoes this look right? Say “confirm order” to place the test order, or keep shopping.';
  }
  async function respond(text){
-  context.beginTurn?.();turns++;websiteCTA=false;const t=norm(text);let action=intent(text);
+  context.beginTurn?.();turns++;websiteCTA=false;websiteKind='root';const t=norm(text);let action=intent(text);
   if(/[\u0900-\u097f]|\b(haan|nahi|kitna|chahiye|kya|bhai|kar do|namaste)\b/i.test(text))locale='hi';else if(text.split(/\s+/).length>4)locale='en';
   if(action==='unknown'&&/\?|^(what|how|where|can you tell|could you tell|tell me|kya|kitna|kaise)\b/i.test(text)){
    const inferred=await classify(text);if(['basket','catalog','price','status','help'].includes(inferred))action=inferred;
   }
-  if(['website','greet','reset'].includes(action)||(turns-lastOffer>=3&&(['catalog','price','budget'].includes(action)||(action==='unknown'&&state.step==='items')))){websiteCTA=true;lastOffer=turns;}
+  if(['website','greet','reset','human'].includes(action)||(turns-lastOffer>=3&&(['catalog','price','budget'].includes(action)||(action==='unknown'&&state.step==='items')))){websiteCTA=true;lastOffer=turns;websiteKind=['catalog','price','budget','unknown'].includes(action)?'catalog':'root';}
   switch(action){
+   case 'human':return 'Of course. I’m an automated assistant, and this demo is not connected to a live staff inbox. You can open the shop website to find its published contact options. You don’t need to share personal details here.';
    case 'reorder':return repeatLast();
    case 'website':return 'Here’s the shop website. You can browse the full catalog, choose packs and complete your order yourself. I’ll be here if you’d rather ask questions or need help.';
    case 'reset':if(state.id)lastOrder=state.id;state=fresh();return welcome;
@@ -137,6 +143,6 @@ function createConversation({context,classify=async()=>null}){
     return friendlyNative(text);
   }
  }
- return {welcome,suggestions,queue(text){const job=tail.then(()=>respond(text));tail=job.catch(()=>{});return job},get state(){return state},get websiteCTA(){return websiteCTA}};
+ return {welcome,suggestions,snapshot,queue(text){const job=tail.then(()=>respond(text));tail=job.catch(()=>{});return job},get state(){return state},get websiteCTA(){return websiteCTA},get websiteHref(){return websiteCTA?websiteLink(websiteKind):null}};
 }
-module.exports={createConversation,intent,fresh,welcome};
+module.exports={createConversation,intent,fresh,welcome,websiteLink};
