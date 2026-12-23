@@ -34,17 +34,19 @@ function createSyntheticBackend(){
  const identity={uid:'synthetic-customer',name:'Demo customer',verified:true,synthetic:true,addresses:[{label:'Demo home',name:'Demo customer',address:'Synthetic demo address only',pin:'411057'}]};
  let loseResponse=false,submissions=0;
  const provider={status:'SIMULATION_ONLY'};
- const agent=createWhatsAppAgent({provider,resolveIdentity:async contact=>contact==='demo-linked'?identity:null,getCatalog:async()=>[...records].filter(([k])=>k.startsWith('products/')).map(([,v])=>structuredClone(v)),submitOrder:async(actor,payload)=>{
+ const getCatalog=async()=>[...records].filter(([k])=>k.startsWith('products/')).map(([,v])=>structuredClone(v));
+ const submitOrder=async(actor,payload)=>{
   assert.equal(actor.uid,identity.uid);submissions++;
   const result=await api.placeOrder.run({auth:{uid:actor.uid,token:{phone_number:'synthetic-phone-verified'}},data:payload});
   if(loseResponse){loseResponse=false;throw Error('Simulated lost acknowledgment');}return result;
- }});
+ };
+ const agent=createWhatsAppAgent({provider,resolveIdentity:async contact=>contact==='demo-linked'?identity:null,getCatalog,submitOrder});
  const sdk={collection:(_db,name)=>name,orderBy:(...args)=>['orderBy',...args],limit:n=>['limit',n],where:(...args)=>['where',...args],query:(...args)=>args,onSnapshot(q,_options,next){
    assert.deepEqual(q,['orders',['orderBy','date','desc'],['limit',100]]);
    listeners.add(next);next({docs:orders(),metadata:{fromCache:false}});return()=>listeners.delete(next);
  },getDocsFromServer:async()=>({docs:orders(),metadata:{fromCache:false}})};
  const startOwnerDashboard=onOrders=>{const channel=orderChannel({sdk,db:{},onOrders,onState:()=>{},onError:e=>{throw e}});channel.start({uid:'synthetic-owner'},true);return channel;};
  let n=0;const message=(body,contact='demo-linked',id='demo-'+(++n))=>agent.onMessage({source:'SIMULATION_ONLY',id,contact,body});
- return {agent,message,records,orders:()=>orders().map(d=>({id:d.id,...d.data()})),startOwnerDashboard,loseNextAcknowledgment:()=>loseResponse=true,submissionCount:()=>submissions};
+ return {agent,message,records,identity,getCatalog,submitOrder,orders:()=>orders().map(d=>({id:d.id,...d.data()})),startOwnerDashboard,loseNextAcknowledgment:()=>loseResponse=true,submissionCount:()=>submissions};
 }
 module.exports={createSyntheticBackend};
