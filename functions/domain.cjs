@@ -9,7 +9,7 @@ function validateProduct(p){
   if(p.white===true)clean.white=true;
   return clean;
 }
-function quote(lines,catalog,fulfillment='delivery'){
+function quote(lines,catalog,fulfillment='delivery',whatsapp=false){
   if(!['delivery','pickup'].includes(fulfillment))throw Error('Choose delivery or store pickup.');
   if(!Array.isArray(lines)||!lines.length||lines.length>50)throw Error('Choose between 1 and 50 products.');
   const seen=new Set();let subtotalPaise=0;
@@ -18,7 +18,7 @@ function quote(lines,catalog,fulfillment='delivery'){
     seen.add(line.id);const p=catalog.get(line.id);if(!p||p.stock<line.qty)throw Error((p?.name||'Product')+' has insufficient stock.');
     subtotalPaise+=Math.round(p.price*100)*line.qty;return {id:p.id,name:p.name,price:p.price,qty:line.qty};
   });
-  const deliveryPaise=fulfillment==='pickup'||subtotalPaise>=49900?0:2500;
+  const deliveryPaise=fulfillment==='pickup'||(whatsapp?subtotalPaise>50000:subtotalPaise>=49900)?0:2500;
   return {items,subtotal:subtotalPaise/100,deliveryFee:deliveryPaise/100,total:(subtotalPaise+deliveryPaise)/100};
 }
 function deliveryDetails(data){
@@ -45,6 +45,7 @@ function canonicalStatus(status){return {New:'Pending confirmation',Packing:'Pre
 function orderTransition(order,next){
   const current=canonicalStatus(order.status);
   if(current===next)return {unchanged:true,restore:false};
+  if(next==='Accepted'&&order.prepaidRequired&&order.paymentStatus!=='Paid')throw Error('Verify the full bank payment before accepting delivery.');
   const transitions={'Pending confirmation':['Accepted','Rejected'],Accepted:['Preparing','Rejected'],Preparing:order.fulfillment==='pickup'?['Ready for pickup']:['Out for delivery'],'Ready for pickup':['Completed'],'Out for delivery':['Completed']};
   if(!transitions[current]?.includes(next))throw Error('This order status changed. Refresh and review the order.');
   return {unchanged:false,restore:next==='Rejected'&&!order.stockReleased};

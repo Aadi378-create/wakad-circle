@@ -1,6 +1,7 @@
 const {test,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8085')throw Error('This suite must run only in the isolated audit emulator.');
 process.env.GCLOUD_PROJECT='demo-wakad-circle-audit';
+process.env.WHATSAPP_ENABLED='true';
 const api=require('../functions/index.cjs'),{getFirestore}=require('node:module').createRequire(require('node:path').resolve('functions/package.json'))('firebase-admin/firestore');
 const db=getFirestore(),{initializeTestEnvironment}=require('@firebase/rules-unit-testing'),{doc,onSnapshot,setLogLevel}=require('firebase/firestore');setLogLevel('silent');
 const customer={uid:'flow-customer',token:{phone_number:'+919999999999'}},shopkeeper={uid:'flow-shop',token:{phone_number:'+919999999999',shopkeeper:true}};
@@ -50,3 +51,39 @@ test('next release: cancellation and declined proposals release stock once',asyn
 test('next release: private profile is UID-derived and bulk writes are atomic on revision conflict',async()=>{await api.saveProfile.run({auth:customer,data:{displayName:'Integration Name',uid:'another-person',shopkeeper:true}});const profile=(await db.doc('users/'+customer.uid).get()).data();assert.equal(profile.displayName,'Integration Name');assert.equal(profile.shopkeeper,undefined);assert.equal((await db.doc('users/another-person').get()).exists,false);const a={id:++nextId,name:'Bulk A',unit:'1 pack',cat:3,price:20,mrp:20,stock:10,revision:0},b={...a,id:++nextId,name:'Bulk B'};await db.doc('products/'+a.id).set(a);await db.doc('products/'+b.id).set({...b,revision:1});await assert.rejects(api.bulkSaveProducts.run({auth:shopkeeper,data:{products:[{...a,price:21},b]}}),{code:'failed-precondition'});assert.equal((await db.doc('products/'+a.id).get()).data().price,20);await api.bulkSaveProducts.run({auth:shopkeeper,data:{products:[{...a,price:21},{...b,revision:1,stock:12}]}});assert.equal((await db.doc('products/'+a.id).get()).data().price,21)});
 test('next release: pausing blocks new orders before stock reservations',async()=>{const id=++nextId;await db.doc('products/'+id).set({id,name:'Closed shop item',unit:'1 pack',cat:3,price:20,mrp:20,stock:10,revision:0});await api.saveStoreSettings.run({auth:shopkeeper,data:{paused:true,openMinute:0,closeMinute:1440,pickupAddress:'Integration pickup location, Wakad',pauseMessage:'Back soon'}});await assert.rejects(api.placeOrder.run({auth:customer,data:{requestId:'next-release-paused-request',name:'Integration Customer',fulfillment:'pickup',pickupMinutes:30,expectedTotal:20,items:[{id,qty:1}]}}),{code:'failed-precondition'});assert.equal((await db.doc('products/'+id).get()).data().stock,10);await db.doc('store/config').delete()});
 test('diagnostics: sub-rupee UPI checkout is rejected before stock changes; cash remains usable',async()=>{const id=++nextId,product=db.doc('products/'+id);await product.set({id,name:'Small test item',unit:'1 piece',cat:3,price:.5,mrp:.5,stock:10,revision:0});const data={requestId:'diagnostic-minimum-upi-request',name:'Integration Customer',fulfillment:'pickup',pickupMinutes:30,paymentChoice:'upi',expectedTotal:.5,items:[{id,qty:1}]};await assert.rejects(api.placeOrder.run({auth:{...customer,uid:'minimum-upi-customer'},data}),{code:'invalid-argument'});assert.equal((await product.get()).data().stock,10);const placed=await api.placeOrder.run({auth:{...customer,uid:'minimum-upi-customer'},data:{...data,paymentChoice:'cash'}});assert.equal(placed.total,.5);assert.equal((await product.get()).data().stock,9)});
+test('signed WhatsApp messages through checkout, owner bank verification, acceptance and pickup',async()=>{
+ const crypto=require('node:crypto'),prod=db.doc('products/898989');
+ await prod.set({id:898989,name:'Amul Taaza toned milk',unit:'500 ml',stock:10,price:250});
+ const secret=crypto.randomUUID();
+ Object.assign(process.env,{WA_VERSION:'test',WA_PHONE_ID:'test',WA_BUSINESS_ID:'test',WA_TOKEN:'test',WA_SECRET:secret});
+ const original=global.fetch,replies=[];
+ global.fetch=async(url,args)=>{
+  if(!String(url).startsWith('https://graph.facebook.com/'))return original(url,args);
+  replies.push(JSON.parse(args.body).text.body);return {ok:true};
+ };
+ async function say(body,id=crypto.randomUUID()){
+  const message={id,from:'919888888888',timestamp:Math.floor(Date.now()/1000),text:{body}};
+  const payload={entry:[{id:'test',changes:[{field:'messages',value:{metadata:{phone_number_id:'test'},messages:[message]}}]}]};
+  const rawBody=Buffer.from(JSON.stringify(payload));
+  let status;
+  await api.whatsappOrders({method:'POST',headers:{},body:payload,rawBody,get:()=> 'sha256='+crypto.createHmac('sha256',secret).update(rawBody).digest('hex')},{sendStatus:n=>{status=n}});
+  assert.equal(status,200);
+ }
+ try{
+  for(const t of ['hi','Test Person','9888888888','Block 4 Wakad 411057','delivery','2 amul taza doodh','yes','cart'])await say(t);
+  assert.match(replies.at(-1),/₹525/);
+  await prod.update({price:251});await say('confirm');assert.match(replies.at(-1),/changed/);
+  await prod.update({price:250});await say('cart');
+  await say('confirm','same-message');await say('confirm','same-message');
+  assert.match(replies.at(-1),/UTR/);
+  const orders=await db.collection('orders').where('source','==','whatsapp').get();
+  assert.equal(orders.size,1);assert.equal((await prod.get()).data().stock,8);
+  const id=orders.docs[0].id,accept=()=>api.setOrderStatus.run({auth:shopkeeper,data:{id,status:'Accepted'}});
+  await assert.rejects(accept(),/bank payment/);
+  await say('876543219876');await assert.rejects(accept(),/bank payment/);
+  await api.managePayment.run({auth:shopkeeper,data:{id,action:'confirm',amount:525,reference:'876543219876',checkedBank:true}});
+  await accept();await say('status');assert.match(replies.at(-1),/Accepted.*Paid/);
+  for(const t of ['reset','Test Person','9888888888','pickup','30','amul milk','yes','cart','confirm'])await say(t);
+  assert.match(replies.at(-1),/₹250 at pickup/);
+ }finally{global.fetch=original}
+});
