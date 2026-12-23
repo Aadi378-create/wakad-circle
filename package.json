@@ -9,7 +9,7 @@
     "check": "node scripts/check-syntax.cjs",
     "audit:dependencies": "npm --prefix functions audit --omit=dev",
     "deploy:firebase": "firebase deploy --project wakad-circle",
-    "test:rupesh": "node --test tests/rupesh-conversation-scenarios.test.cjs tests/rupesh-conversation.test.cjs tests/rupesh-local-demo.test.cjs",
+    "test:rupesh": "node --test tests/rupesh-conversation-scenarios.test.cjs tests/rupesh-conversation.test.cjs tests/rupesh-local-demo.test.cjs tests/rupesh-recovery.test.cjs",
     "test:rupesh:meta": "node --test tests/native-meta-sandbox.test.cjs tests/whatsapp.test.cjs",
     "test:integration": "node --test tests/rules.integration.cjs tests/flows.integration.cjs",
     "audit:all": "npm audit && npm --prefix functions audit"

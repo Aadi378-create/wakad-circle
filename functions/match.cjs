@@ -3,7 +3,7 @@ const aliases={
  aloo:'potato',alu:'potato',आलू:'potato',pyaaz:'onion',pyaz:'onion',kanda:'onion',कांदा:'onion',
  tamatar:'tomato',टमाटर:'tomato',chawal:'rice',chaval:'rice',चावल:'rice',aata:'atta',आटा:'atta',
  chini:'sugar',cheeni:'sugar',shakkar:'sugar',namak:'salt',tel:'oil',anda:'egg',eggs:'egg',
- bread:'bread',kela:'banana',seb:'apple',daal:'dal',ek:'1',do:'2',teen:'3',char:'4',two:'2',one:'1',three:'3'
+ bread:'bread',kela:'banana',seb:'apple',daal:'dal',ek:'1',do:'2',teen:'3',char:'4',two:'2',one:'1',three:'3',paanch:'5','एक':'1','दो':'2','तीन':'3','चार':'4','पांच':'5','पाँच':'5','लीटर':'l','किलो':'kg','ग्राम':'g','मिलीलीटर':'ml'
 };
 function normalize(s){
  return s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\d.]+/gu,' ').trim().split(/\s+/).map(w=>Object.hasOwn(aliases,w)?aliases[w]:w).join(' ');
@@ -30,7 +30,7 @@ function match(query,catalog){
  if(wanted)q=q.replace(wanted.text,' ');
  const counts=q.match(/\d+(?:\.\d+)?/g)||[],qty=Number(counts[0]||1);
  if(counts.length>1||!Number.isInteger(qty)||qty<1||qty>100)return [];
- const words=q.replace(/\d+/g,' ').split(/\s+/).filter(w=>w&&!/^(please|pls|send|want|need|i|mujhe|chahiye|dena|packets?|packs?|bottles?|pcs|x|of|give|me|bhejo|lao)$/.test(w));
+ const words=q.replace(/\d+/g,' ').split(/\s+/).filter(w=>w&&!/^(please|pls|send|want|need|i|mujhe|chahiye|dena|packets?|packs?|bottles?|pcs|x|of|give|me|bhejo|lao|ke|ka|ki|mujhko|चाहिए|मुझे|देना|भेजो|के|का|की|पैकेट|पैक|बोतल)$/.test(w));
  if(!words.length)return [];
  const hits=[];
  for(const p of catalog){

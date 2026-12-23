@@ -14,7 +14,7 @@ test('signed Meta parity: shared website-first conversation, durable replay and 
  await say('hi');assert.match(replies.at(-1),/shop website/);assert.match(replies.at(-1),/https:\/\/wakad-circle.web.app\//);
  await say('confirm');assert.match(replies.at(-1),/basket is empty/);await say('what is in my basket?');assert.match(replies.at(-1),/basket is empty/);
  await say('groceries under 100');assert.match(replies.at(-1),/atta/);assert.match(replies.at(-1),/#products-section/);
- for(const msg of ['delivery','2 amul taza doodh','haan','what is in my basket?'])assert.equal(await say(msg),200);
+ await say('price of milk and atta');assert.match(replies.at(-1),/Amul Taaza/);assert.match(replies.at(-1),/atta/);await say('do you have milk');assert.match(replies.at(-1),/current availability/);for(const msg of ['delivery','do doodh ke packet','make it 3','make it 2','haan','what is in my basket?'])assert.equal(await say(msg),200);
  assert.match(replies.at(-1),/₹525/);await say('confirm');assert.match(replies.at(-1),/review before placing/);
  assert.equal((await sandbox.db.collection('orders').get()).size,0);
  sandbox=await createSandbox(env,transport);handler=createNodeWebhookHandler(sandbox);
