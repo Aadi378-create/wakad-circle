@@ -28,7 +28,7 @@ async function send(to,body){
  });
  if(!r.ok)throw Error('WhatsApp send failed '+r.status);
 }
-async function receive(db,m,checkout,submit,deliver=send){
+async function receive(db,m,checkout,submit,deliver=send,options={}){
  const from=m.from,key=hash(m.id),uid='wa-'+hash(from);
  const session=db.doc('waSessions/'+uid),event=db.doc('waMessages/'+key);
  const now=Date.now(),expiresAt=new Date(now+86400000);
@@ -49,7 +49,7 @@ async function receive(db,m,checkout,submit,deliver=send){
   const state=turn.state;
   let used=false;
   reply=await chat(state,m.text?.body||'',{
-   from,ai:async text=>{if(used)return [];used=true;return ai(text)},
+   from,ai:async text=>{if(used)return [];used=true;return (options.ai||ai)(text)},paymentInstruction:options.paymentInstruction,
    catalog:async()=>(await db.collection('products').get()).docs.map(d=>d.data()),
    product:async id=>(await db.doc('products/'+id).get()).data(),
    place:data=>checkout({auth,data:{...data,requestId:key}}),

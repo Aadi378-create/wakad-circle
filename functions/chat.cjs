@@ -77,7 +77,7 @@ async function chat(s,input,ctx){
    const result=await ctx.place({items:s.cart,expectedTotal:s.total,name:s.name,fulfillment:s.fulfillment,
     ...(pickup?{pickupMinutes:s.pickupMinutes,paymentChoice:'cash'}:{address:s.address,pin:'411057',paymentChoice:'upi'})});
    s.step='ordered';s.id=result.id;delete s.address;delete s.name;s.cart=[];
-   return 'Order '+result.id.slice(-8)+' sent to Wakad Circle. '+(pickup?'Pay ₹'+result.total+' at pickup.':'Pay ₹'+result.total.toFixed(2)+' via UPI to 8262924901@axisbank (Aadi Jain). Send the 12-digit UTR here. The store must verify payment before acceptance. Never share your PIN.')+' Reply STATUS for updates.';
+   return 'Order '+result.id.slice(-8)+' sent to Wakad Circle. '+(pickup?'Pay ₹'+result.total+' at pickup.':ctx.paymentInstruction||'Pay ₹'+result.total.toFixed(2)+' via UPI to 8262924901@axisbank (Aadi Jain). Send the 12-digit UTR here. The store must verify payment before acceptance. Never share your PIN.')+' Reply STATUS for updates.';
   }catch(e){
    if(!['failed-precondition','invalid-argument','resource-exhausted'].includes(e.code))throw e;
    s.step='items';return e.message+' Type CLEAR to rebuild your cart or CART to review.';

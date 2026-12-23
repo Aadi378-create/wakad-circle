@@ -77,6 +77,10 @@ exports.managePayment=onCall(options,async request=>{
 
 exports.notifyOrderProgress=require('firebase-functions/v2/firestore').onDocumentUpdated({document:'orders/{orderId}',region:'asia-south1',maxInstances:5},event=>require('./customer-alerts.cjs').sendCustomerAlert({db,auth:require('firebase-admin/auth').getAuth(),messaging:require('firebase-admin/messaging').getMessaging()},event));
 
-if(process.env.WHATSAPP_ENABLED==='true'){
+if(process.env.WHATSAPP_ENABLED==='true'&&process.env.FIRESTORE_EMULATOR_HOST==='127.0.0.1:8085'&&process.env.GCLOUD_PROJECT==='demo-wakad-circle-audit'){
  Object.assign(exports,require('./whatsapp.cjs').build(db,request=>checkout(request,true),request=>exports.submitPaymentReference.run(request)));
+}
+
+if(process.env.FIRESTORE_EMULATOR_HOST==='127.0.0.1:8187'&&process.env.GCLOUD_PROJECT==='demo-wakad-meta-sandbox'&&process.env.GOOGLE_CLOUD_PROJECT==='demo-wakad-meta-sandbox'){
+ exports.nativeMetaSandbox=()=>({db,checkout:request=>checkout(request,true),submit:request=>exports.submitPaymentReference.run(request)});
 }
