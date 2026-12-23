@@ -1,0 +1,7 @@
+# Foreground lifecycle
+
+Catalog, store settings, customer orders, addresses and profile snapshot subscriptions are paused on blur, hidden tabs or offline. On foreground and online they reconnect once; Firestore snapshots supply fresh data and the existing order watchdog performs a bounded fallback if a live snapshot is delayed. An explicit refresh remains available for active orders. Late callbacks are discarded and identity changes clear account-specific information. Local store-hours rendering also pauses while inactive.
+
+The shopkeeper order stream is deliberately exempt: a staffed dashboard must still alert on incoming real orders when another window is focused. Existing push notifications, mutation endpoints and backend WhatsApp/checkout/server automation are unchanged. No general inactivity-by-input timeout is used because an open foreground order tracker or staff screen can be passive and still useful. Auth and SDK token refresh are independent of this lifecycle. Browser service-worker update checks occur on focus, not periodic polling; unchanged.
+
+Run npm test; tests/idle-lifecycle.test.cjs executes the shipped Firebase bootstrap with synthetic SDK listeners and window events. No live Firebase, actual orders or device measurements. Production validation should verify read counts, background/mobile resume, account switch, foreground checkout and staffed alerts. This branch is not deployed.
