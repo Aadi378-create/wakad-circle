@@ -13,3 +13,9 @@ Java, Node and the locally installed Firestore emulator v1.22.0 required. Ports 
 The launcher stops only its own processes and removes its stop marker. Ollama is optional and is not started/stopped by this script. Example: please send me two 500ml packs of Amul Taaza milk -> YES -> CART -> CONFIRM -> STATUS. RESET starts a fresh basket (may retain prior synthetic stock/order until the whole emulator restarts). PICKUP/DELIVERY chooses preconfigured synthetic fulfillment only with an empty basket. Test-only display branding, Wakad Kissan storefront remains unchanged.
 
 Offline regression: node --test tests/rupesh-local-demo.test.cjs. Actual local smoke verified real Ollama Qwen interpretation, HTML/status routes, native canonical ₹500 pickup checkout, Pending confirmation/Unpaid and reset. No public or Meta traffic.
+
+## Conversational upgrade
+
+Ask natural questions such as “what is in my basket?”, “what do you have?”, “price of milk”, “kitna hua”, or “where is my order?”. Context-aware YES/NO and Hinglish equivalents apply to pending pack suggestions. Removing a unique basket item or changing its quantity re-checks live synthetic stock and invalidates the old review. CONFIRM before review shows the authoritative bill rather than running a product search or sending an order. A plain YES at the review step asks for explicit confirm order. The installed local Qwen can classify only read-only question intents and interpret grocery search text; neither model output can authorize a mutation or checkout. Matching, item choices, prices, fulfillment and canonical checkout remain deterministic. The upgraded browser HTTP flow was verified with natural grocery phrasing, basket question, Hinglish YES, review, explicit confirmation, status and reset. Local demo remains synthetic-only.
+
+Regression: node --test tests/rupesh-conversation.test.cjs tests/rupesh-local-demo.test.cjs
