@@ -7,3 +7,18 @@ test('offline page fallback uses the shell instead of a fake successful API resp
 
 // An injected HTML event handler must not become executable application code.
 test('browser policy blocks inline scripts, embedded pages and unexpected destinations',()=>{const config=JSON.parse(fs.readFileSync('firebase.json'));const headers=Object.fromEntries(config.hosting[0].headers[0].headers.map(h=>[h.key,h.value]));const directives=Object.fromEntries(headers['Content-Security-Policy'].split(';').map(s=>s.trim().split(/\s+/)).filter(a=>a[0]).map(([key,...values])=>[key,values]));assert.deepEqual(directives['default-src'],["'none'"]);assert.deepEqual(directives['script-src-attr'],["'none'"]);assert.ok(!directives['script-src'].includes("'unsafe-inline'"));assert.ok(!directives['script-src'].includes("'unsafe-eval'"));assert.deepEqual(directives['frame-ancestors'],["'none'"]);assert.deepEqual(directives['object-src'],["'none'"]);assert.ok(!directives['connect-src'].includes('*'));assert.ok(headers['Strict-Transport-Security'].includes('max-age=31536000'));for(const file of fs.readdirSync('dist').filter(f=>/\.(js|html)$/.test(f))){const source=fs.readFileSync('dist/'+file,'utf8');assert.doesNotMatch(source,/<[^>]+\son(?:click|error|load|submit)\s*=/i,file+' inline handler');}});
+
+test('customer and staff shells avoid externally hosted stock imagery and fonts',()=>{
+  for(const path of ['dist/index.html','dist/shopkeeper.html','dist/shopkeeper/index.html']){
+    const html=fs.readFileSync(path,'utf8');
+    assert.doesNotMatch(html,/fonts\.googleapis\.com|fonts\.gstatic\.com|images\.unsplash\.com/);
+  }
+  const hero=fs.readFileSync('dist/hero-produce.svg','utf8');
+  assert.match(hero,/<svg\b/);
+  assert.doesNotMatch(hero,/<script|<image|\b(?:href|src)\s*=/i);
+  assert.match(fs.readFileSync('dist/index.html','utf8'),/src="\/hero-produce\.svg"/);
+  assert.match(fs.readFileSync('dist/sw.js','utf8'),/\.\/hero-produce\.svg/);
+  const csp=JSON.parse(fs.readFileSync('firebase.json')).hosting[0].headers[0].headers.find(h=>h.key==='Content-Security-Policy').value;
+  assert.doesNotMatch(csp,/fonts\.googleapis\.com|fonts\.gstatic\.com|images\.unsplash\.com/);
+  assert.match(csp,/font-src 'self'/);
+});
