@@ -1,5 +1,5 @@
 'use strict';
-const {createHmac}=require('node:crypto'),http=require('node:http');
+const {createHash,timingSafeEqual}=require('node:crypto'),http=require('node:http');
 const {createGraphSender,verifySignature,createNodeWebhookHandler,extractMessages,checkConfig}=require('../functions/meta-test-transport.cjs');
 const ids={wabaId:'1364834919046339',phoneId:'1549533331577899',appId:'1501175121341493'};
 const project='demo-wakad-meta-sandbox',emulator='127.0.0.1:8187',synthetic='919888888888';
@@ -17,7 +17,7 @@ async function createSandbox(env,transport,{now=Date.now}={}){
  const seen=new Set(),text=(status,body)=>({status,contentType:'text/plain',body});
  const reply=async body=>{const clean='[DEMO ONLY – no real payment or order] '+body;await send(sender,clean)};
  async function handle(req){
-  if(req.method==='GET'){const q=req.query;if(!(q instanceof URLSearchParams)||['hub.mode','hub.verify_token','hub.challenge'].some(k=>q.getAll(k).length!==1)||q.get('hub.mode')!=='subscribe'||q.get('hub.verify_token')!==config.verifyToken||!/^\d{1,20}$/.test(q.get('hub.challenge')||''))return text(403,'Forbidden');return text(200,q.get('hub.challenge'))}
+  if(req.method==='GET'){const q=req.query;if(!(q instanceof URLSearchParams)||['hub.mode','hub.verify_token','hub.challenge'].some(k=>q.getAll(k).length!==1)||q.get('hub.mode')!=='subscribe'||!timingSafeEqual(createHash('sha256').update(q.get('hub.verify_token')||'').digest(),createHash('sha256').update(config.verifyToken).digest())||!/^\d{1,20}$/.test(q.get('hub.challenge')||''))return text(403,'Forbidden');return text(200,q.get('hub.challenge'))}
   if(req.method!=='POST')return text(405,'Method not allowed');
   if(!Buffer.isBuffer(req.rawBody)||req.rawBody.length>32768)return text(413,'Invalid size');
   if(!verifySignature(req.rawBody,req.signature,config.appSecret))return text(403,'Forbidden');
@@ -35,10 +35,10 @@ async function createSandbox(env,transport,{now=Date.now}={}){
  }
  return {status:'META_TEST_SANDBOX_ONLY',handle,db};
 }
-async function launch(env=process.env){if(env.WAKAD_META_TEST_ENABLED==='1'&&env.WAKAD_META_TEST_SEND!=='1')throw Error('Explicit test transport activation required.');
- const sandbox=await createSandbox(env,(url,opts)=>fetch(url,opts));
+async function launch(env=process.env){const fixture=env.WAKAD_META_TEST_TRANSPORT==='fixture';if(env.WAKAD_META_TEST_ENABLED==='1'&&!fixture&&(env.WAKAD_META_TEST_SEND!=='1'||env.WAKAD_META_TEST_TRANSPORT!=='graph'))throw Error('Explicit test transport activation required.');
+ const sandbox=await createSandbox(env,fixture?async()=>({ok:true,json:async()=>({messages:[{id:'fixture-only'}]})}):(url,opts)=>fetch(url,opts));
  const server=http.createServer({requestTimeout:15000,headersTimeout:10000,maxHeaderSize:8192},createNodeWebhookHandler(sandbox));
- server.listen(8788,'127.0.0.1',()=>console.log(sandbox.status+' loopback 8788'));return server;
+ server.maxConnections=8;server.keepAliveTimeout=1000;server.on('error',()=>{console.error('Sandbox listener unavailable');process.exitCode=1});server.listen(8795,'127.0.0.1',()=>console.log(sandbox.status+' loopback 8795'));return server;
 }
 if(require.main===module)launch().catch(()=>{console.error('Sandbox configuration rejected');process.exitCode=1});
 module.exports={createSandbox,ids,launch};
