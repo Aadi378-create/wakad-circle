@@ -5,15 +5,16 @@ const {chat}=require('./chat.cjs'),{quote}=require('./domain.cjs');
 const norm=text=>text.trim().toLowerCase().replace(/[?!.,]+$/g,'').replace(/\s+/g,' ');
 const rupee=n=>'₹'+Number(n).toFixed(2);
 const fresh=(fulfillment='pickup')=>({step:'items',cart:[],name:'Demo Customer',fulfillment,...(fulfillment==='delivery'?{address:'Synthetic Demo Address Wakad 411057'}:{pickupMinutes:30})});
-const welcome='Hi! I’m Rupesh Traders, your local test shopping assistant. Tell me what you need, e.g. “two milk packs and 1 kg atta”. Ask what’s available, what’s in your basket, or the total. I’ll show you the exact pack and price before adding it, and review the full bill before placing any synthetic order.';
+const welcome='Hi there! 👋 I’m Rupesh Traders, your automated grocery assistant.\n\nI can help you find groceries, build a basket and arrange a test pickup or delivery.\n\nWhat can I get for you today?';
 function intent(text){
- const t=norm(text);
+ const t=norm(text).replace(/^(?:please |can you |could you |would you )/,'').replace(/ please$/,'');
  if(/^(reset|start over|new order|naya order|फिर से|नया ऑर्डर)$/.test(t))return 'reset';
  if(/^(hello|hi|hey|hey there|namaste|namaskar|नमस्ते|हेलो|good (morning|evening|afternoon))\b/.test(t)&&t.split(' ').length<=4)return 'greet';
  if(/^(help|commands|what can you do|how (does this work|do i order)|kaise order|मदद|कैसे ऑर्डर)/.test(t))return 'help';
  if(/^(status|track(?: my)? order|where(?: is|'s) my order|order status|is my order ready|mera order|order ka status|ऑर्डर का स्टेटस)$/.test(t))return 'status';
  if(/^(cart|basket|checkout|review(?: my)? (?:cart|basket|order)|show(?: me)? (?:my |the )?(?:cart|basket)|proceed to checkout|check out|bill(?: please)?|बिल|कार्ट)$/.test(t))return 'review';
  if(/\b(what(?:'s| is) in (?:my |the )?(?:cart|basket)|what (?:have|did) i (?:add|choose|order)|how many items|my (?:cart|basket)(?: total)?|how much(?: is it| will it cost| is my total)|total(?: price| cost| amount)?|basket mein|cart mein|kitna hua|kul kitna)\b|कार्ट में|कितना हुआ|कुल कितने/.test(t))return 'basket';
+ if(/\b(?:under|within|budget(?: of)?|below|up to|tak)\s*(?:₹|rs\.?\s*)?\d+(?:\.\d{1,2})?\b/i.test(t))return 'budget';
  if(/^(menu|catalog(?:ue)?|products|what(?:'s| is) available|what (?:do you (?:have|sell)|can i (?:buy|order))|show(?: me)? (?:the |your )?(?:products|catalog|menu|items)|kya available|kya milta hai|क्या उपलब्ध|क्या मिलता)/.test(t))return 'catalog';
  if(/^(?:(?:what(?:'s| is) the )?price (?:of|for) |how much (?:is|for) |(?:what does) )/.test(t)||/\b(?:price|cost|rate|daam|kitne ka)\b|दाम|कीमत/.test(t))return 'price';
  if(/^(confirm(?: (?:(?:my|the) )?order)?|yes[, ]+(?:please )?(?:place|confirm)(?: my| the)? order|place(?: my| the)? order(?: please)?|order (?:kar do|kardo)|confirm kar do|ऑर्डर कर दो|कन्फर्म)$/.test(t))return 'confirm';
@@ -29,16 +30,19 @@ function intent(text){
  return 'unknown';
 }
 function createConversation({context,classify=async()=>null}){
- let state=fresh(),lastOrder=null,tail=Promise.resolve();
+ let state=fresh(),lastOrder=null,tail=Promise.resolve(),locale='en';
  const reviewState=()=>{if(state.step==='ordered')return 'That order has already been sent. Say STATUS for updates, or RESET for a new basket.';if(state.step==='choose')return 'Before reviewing the order, choose a listed pack, say YES to add it or NO to skip it. You can also ask what is already in your basket.';if(!state.cart.length)return 'Your basket is empty. Tell me a product and quantity to get started, like “two milk packs”.';return null};
- const list=()=>state.cart.map(p=>p.qty+' × '+p.name+' · '+p.unit+' @ '+rupee(p.price)).join('\n');
- function basket(){if(!state.cart.length)return 'Your basket is empty.'+(state.step==='choose'?' There’s a suggested pack waiting for your approval; say YES to add it or NO to skip it.':' Tell me what you’d like to buy.');const bill=quote(state.cart,new Map(state.cart.map(p=>[p.id,{...p,stock:p.qty}])),state.fulfillment,true);return 'Here’s what is in your basket:\n'+list()+'\nSubtotal '+rupee(bill.total-bill.deliveryFee)+(bill.deliveryFee?' + delivery '+rupee(bill.deliveryFee):'')+' = '+rupee(bill.total)+'.'+(state.step==='choose'?' There is also a pack awaiting your decision.':' You can review the full order before confirming.')};
+ const list=()=>state.cart.map(p=>'• '+p.qty+' × '+p.name+' ('+p.unit+') — '+rupee(p.price*p.qty)).join('\n');
+ function basket(){if(!state.cart.length)return 'Your basket is empty.'+(state.step==='choose'?' There’s a suggested pack waiting for your approval; say YES to add it or NO to skip it.':' Tell me what you’d like to buy.');const bill=quote(state.cart,new Map(state.cart.map(p=>[p.id,{...p,stock:p.qty}])),state.fulfillment,true);return 'Here’s what is in your basket:\n\n'+list()+'\n\nSubtotal '+rupee(bill.total-bill.deliveryFee)+(bill.deliveryFee?' + delivery '+rupee(bill.deliveryFee):'')+' = '+rupee(bill.total)+'.'+(state.step==='choose'?' There is also a pack awaiting your decision.':' You can review the full order before confirming.')};
  async function status(){const id=state.id||lastOrder;if(!id)return 'No synthetic order has been placed yet. Ask to review your basket when you’re ready.';const o=await context.order(id);return o?'Your latest synthetic order is '+o.status+' · '+rupee(o.total)+' · '+o.paymentStatus+'.':'No order found in this local session.'}
  async function catalog(text,priceOnly=false){const rows=(await context.catalog()).filter(p=>p.stock>0);
  if(!rows.length)return 'The synthetic store has no available products.';
  let filtered=rows;
  if(priceOnly){const {match}=require('./match.cjs');const clean=text.replace(/\b(?:what|is|the|price|of|for|how|much|cost|rate|daam|kitne|ka|does|please)\b/gi,' ').trim();if(clean){const hits=match(clean,rows);if(hits.length)filtered=rows.filter(p=>hits.some(h=>h.id===p.id));else return 'Which product do you mean? Available products:\n'+rows.slice(0,20).map(p=>p.name+' · '+p.unit+' — '+rupee(p.price)).join('\n')}}
  return (priceOnly?'Here are matching catalog prices:':'Here is what’s available in the synthetic store:')+'\n'+filtered.slice(0,20).map(p=>p.name+' · '+p.unit+' — '+rupee(p.price)+' ('+p.stock+' available)').join('\n')+'\nTell me which pack and quantity you’d like.'}
+ async function budget(text){const m=norm(text).match(/\b(?:under|within|budget(?: of)?|below|up to|tak)\s*(?:₹|rs\.?\s*)?(\d+(?:\.\d{1,2})?)/i),amount=Number(m?.[1]);if(!(amount>0&&amount<=100000))return 'What’s your budget in rupees?';
+ const rows=(await context.catalog()).filter(p=>p.stock>0&&p.price<=amount).sort((a,b)=>a.price-b.price).slice(0,5);if(!rows.length)return 'No available single pack fits '+rupee(amount)+'. Would you like to see the catalog?';
+ return 'Here are available packs within '+rupee(amount)+':\n\n'+rows.map(p=>'• '+p.name+' ('+p.unit+') — '+rupee(p.price)).join('\n')+'\n\nIndividual pack prices; delivery may cost extra. Which one would you like?';}
  function selected(term){const t=norm(term);return state.cart.filter(p=>norm(p.name).includes(t)||norm(p.name+' '+p.unit).includes(t));}
  async function edit(text,kind){if(state.step==='ordered')return 'That order has already been sent. RESET starts a new basket.';if(!state.cart.length)return 'Your basket is empty.';
  const parts=kind==='remove'?text.match(/^(?:remove|delete|take out|hat[a-z]*|हटाओ)\s+(.+)$/i):text.match(/^(?:change|set|make)\s+(.+)\s+(?:to|as)\s+(\d+)$/i);
@@ -47,24 +51,54 @@ function createConversation({context,classify=async()=>null}){
  const p=hits[0],qty=kind==='remove'?0:Number(parts[2]);if(!Number.isInteger(qty)||qty<0||qty>100)return 'Choose a quantity from 0 to 100.';
  if(qty){const live=await context.product(p.id);if(!live||live.stock<qty||live.name!==p.name||live.unit!==p.unit||live.price!==p.price)return 'That pack or quantity is no longer available at the reviewed price. Remove it and choose again.';p.qty=qty}else state.cart=state.cart.filter(x=>x.id!==p.id);
  if(state.step!=='choose')state.step='items';delete state.total;return (qty?'Updated '+p.name+' to '+qty+'.':'Removed '+p.name+'.')+'\n'+basket()}
+ function suggestions(){
+  if(state.step==='choose')return state.queue[0]?.hits?.length===1?[{label:'Add this pack',text:'yes'},{label:'Skip this item',text:'no'},{label:'My basket',text:'what is in my basket?'}]:[...state.queue[0].hits.map((p,i)=>({label:'Option '+(i+1),text:String(i+1)})),{label:'Skip',text:'no'}];
+  if(state.step==='confirm')return [{label:'Confirm order',text:'confirm order'},{label:'Keep shopping',text:'more'},{label:state.fulfillment==='pickup'?'Switch to delivery':'Switch to pickup',text:state.fulfillment==='pickup'?'delivery':'pickup'}];
+  if(state.step==='ordered')return [{label:'Track order',text:'where is my order?'},{label:'Start another order',text:'reset'}];
+  return state.cart.length?[{label:'My basket',text:'what is in my basket?'},{label:'Review order',text:'review my order'},{label:'Browse groceries',text:'what is available?'}]:[{label:'Browse groceries',text:'what is available?'},{label:'2 milk packs',text:'2 amul taza doodh'},{label:'1 kg atta',text:'1 kg atta'}];
+ }
+ function choice(){
+  const current=state.queue?.[0];if(!current?.hits?.length)return '';
+  const options=current.hits.map((p,i)=>(current.hits.length>1?(i+1)+'. ':'• ')+p.qty+' × '+p.name+' ('+p.unit+') — '+rupee(p.price*p.qty)).join('\n');
+  return (locale==='hi'?'Yeh pack mila:':'Here’s what I found:')+'\n\n'+options+'\n\n'+(current.hits.length===1?'Would you like me to add this? Reply YES or NO.':'Which pack would you prefer? Choose an option.');
+ }
+ async function friendlyNative(text){
+  const before=state.step,answer=await chat(state,text,context);
+  if(state.step==='choose'){
+   const added=answer.match(/^Added ([^\n]+)/),missed=answer.match(/No available match for [^\n]+/);
+   return (added?(locale==='hi'?'Ho gaya! ':'Nice choice! ')+'Added '+added[1]+'\n\n':missed?missed[0]+'\n\n':'')+choice();
+  }
+  if(/No available match/.test(answer)){
+    const rows=(await context.catalog()).filter(p=>p.stock>0).slice(0,3);
+    return 'I couldn’t find that exact pack. Could you share the brand or size?'+(rows.length?'\n\nHere are a few items actually available:\n'+rows.map(p=>'• '+p.name+' ('+p.unit+') — '+rupee(p.price)).join('\n'):'');
+  }
+  if(/^Added /.test(answer)){return (locale==='hi'?'Ho gaya! ':'Done! ')+answer.split('\n')[0]+'\n\n'+(state.cart.length?'Anything else, or shall I review your basket?':'What else would you like?');}
+  if(before==='choose'&&text==='no')return 'No problem, I’ve skipped that item. What else can I get for you?';
+  return answer;
+ }
+ function reviewCopy(prefix=''){
+  return prefix+'Let’s check your order together.\n\n'+list()+'\n\n'+(state.fulfillment==='pickup'?'Pickup · in 30 min (demo)\nPay at the store':'Delivery · synthetic address\nSimulated prepaid UPI only')+'\nTotal: '+rupee(state.total)+'\n\nDoes this look right? Say “confirm order” to place the test order, or keep shopping.';
+ }
  async function respond(text){
   context.beginTurn?.();const t=norm(text);let action=intent(text);
+  if(/[\u0900-\u097f]|\b(haan|nahi|kitna|chahiye|kya|bhai|kar do|namaste)\b/i.test(text))locale='hi';else if(text.split(/\s+/).length>4)locale='en';
   if(action==='unknown'&&/\?|^(what|how|where|can you tell|could you tell|tell me|kya|kitna|kaise)\b/i.test(text)){
    const inferred=await classify(text);if(['basket','catalog','price','status','help'].includes(inferred))action=inferred;
   }
   switch(action){
    case 'reset':if(state.id)lastOrder=state.id;state=fresh();return welcome;
-   case 'greet':return state.cart.length?'Hi again! '+basket():welcome;
-   case 'help':return welcome+' Say “what’s in my basket?”, “remove milk”, “review my order”, or “confirm order” after review.';
+   case 'greet':return state.cart.length?'Hi again! '+basket():(locale==='hi'?'Namaste! 👋 Main Rupesh Traders ka automated shopping assistant hoon. Aaj kya chahiye?':welcome);
+   case 'help':return 'Happy to help!\n\n• Tell me what you need and the quantity.\n• I’ll show you matching packs and prices.\n• Review your basket, then explicitly confirm the test order.\n\nWhat would you like to buy?';
    case 'basket':return basket();
    case 'status':return status();
    case 'catalog':return catalog(text);
+   case 'budget':return budget(text);
    case 'price':return catalog(text,true);
-   case 'review':{const block=reviewState();if(block)return block;state.step='items';return (await chat(state,'cart',context)).replace('Reply CONFIRM to place, MORE to edit or CLEAR to empty.','Say “confirm order” to place this synthetic order, “more” to keep shopping, or “clear”.')}
-   case 'confirm':{const block=reviewState();if(block)return block;if(state.step!=='confirm'){state.step='items';return 'Let’s review before placing anything.\n'+(await chat(state,'cart',context))+'\nPlease explicitly confirm after checking the bill.'}const answer=await chat(state,'confirm',context);if(state.id)lastOrder=state.id;return answer}
-   case 'yes':if(state.step==='choose')return chat(state,'yes',context);if(state.step==='confirm')return 'Please explicitly say “confirm order” if you agree with the reviewed total and fulfillment.';return 'What would you like me to add? Tell me a product and quantity.';
-   case 'no':if(state.step==='choose')return chat(state,'no',context);if(state.step==='confirm'){state.step='items';return 'No order was placed. Your basket is still here; edit or review it whenever you’re ready.'}return 'No changes made.';
-   case 'select':if(state.step!=='choose')return 'There isn’t a pending pack choice. Tell me which product you want.';{const words=['first','second','third','fourth','fifth'];const index=words.findIndex(x=>t.startsWith(x));return chat(state,index>=0?String(index+1):t.replace(/^(option|number)\s+/,''),context)}
+   case 'review':{const block=reviewState();if(block)return block;state.step='items';await chat(state,'cart',context);return reviewCopy()}
+   case 'confirm':{const block=reviewState();if(block)return block;if(state.step!=='confirm'){state.step='items';await chat(state,'cart',context);return reviewCopy('Let’s review before placing anything.\n\n')}const answer=await chat(state,'confirm',context);if(state.id){lastOrder=state.id;const order=await context.order(state.id);return 'Order received! ✅\n\n'+answer+'\n\nThis is a synthetic order; no real payment or delivery. '+(order?.status?'Status: '+order.status+'. ':'')+'You can ask me for an update anytime.'}return answer}
+   case 'yes':if(state.step==='choose')return friendlyNative('yes');if(state.step==='confirm')return 'Please explicitly say “confirm order” if you agree with the reviewed total and fulfillment.';return 'What would you like me to add? Tell me a product and quantity.';
+   case 'no':if(state.step==='choose')return friendlyNative('no');if(state.step==='confirm'){state.step='items';return 'No order was placed. Your basket is still here; edit or review it whenever you’re ready.'}return 'No changes made.';
+   case 'select':if(state.step!=='choose')return 'There isn’t a pending pack choice. Tell me which product you want.';{const words=['first','second','third','fourth','fifth'];const index=words.findIndex(x=>t.startsWith(x));return friendlyNative(index>=0?String(index+1):t.replace(/^(option|number)\s+/,''))}
    case 'more':if(state.step==='ordered')return 'RESET starts a new basket.';if(state.step==='choose')return 'Please choose, add or skip the suggested pack first.';state.step='items';return 'Sure, what else would you like?';
    case 'clear':if(state.step==='ordered')return 'That order has already been placed; RESET starts a new basket.';state=fresh(state.fulfillment);return 'Your basket is empty now. What would you like to add?';
    case 'pickup':case 'delivery':if(state.step==='ordered')return 'RESET starts a new basket.';if(state.step==='confirm')state.step='items';state.fulfillment=action;delete state.total;if(action==='pickup'){state.pickupMinutes=30;delete state.address}else{state.address='Synthetic Demo Address Wakad 411057';delete state.pickupMinutes}return 'Synthetic '+action+' selected.'+(state.cart.length?' '+basket():' What groceries would you like?');
@@ -72,10 +106,15 @@ function createConversation({context,classify=async()=>null}){
    default:
     if(state.step==='ordered')return 'Your synthetic order has been placed. Ask for STATUS or say RESET to start another order.';
     if(state.step==='confirm'){state.step='items';delete state.total;}
-    if(state.step==='choose')return 'I’m waiting for a decision on the suggested pack. Choose a number, YES to add or NO to skip. You can also ask about your basket or prices.';
-    return chat(state,text,context);
+    if(state.step==='choose'){
+      const current=state.queue[0],term=norm(text).replace(/^(?:i want|the|please|only)\s+/,'');
+      const hits=current.hits.filter(p=>norm(p.name+' '+p.unit).replace(/\s/g,'').includes(term.replace(/\s/g,'')));
+      if(hits.length===1){current.hits=hits;return choice()}
+      return 'Let’s choose the right pack first.\n\n'+choice();
+    }
+    return friendlyNative(text);
   }
  }
- return {welcome,queue(text){const job=tail.then(()=>respond(text));tail=job.catch(()=>{});return job},get state(){return state}};
+ return {welcome,suggestions,queue(text){const job=tail.then(()=>respond(text));tail=job.catch(()=>{});return job},get state(){return state}};
 }
 module.exports={createConversation,intent,fresh,welcome};
