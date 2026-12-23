@@ -52,7 +52,7 @@ function extractMessages(obj,c,nowSeconds){
 }
 // Only the explicitly marked fixture is callable in this branch. Production is fail-closed,
 // even when credentials are supplied: persistent replay controls and verified account linking are not yet implemented.
-function createMetaWebhook({mode='disabled',config,http,resolveLinkedIdentity,agent,now=Date.now,supportRoute,timeoutMs}={}){
+function createMetaWebhook({mode='disabled',config,http,resolveLinkedIdentity,agent,now=Date.now,supportRoute,timeoutMs,linkStore}={}){
  if(mode!=='fixture')return {status:'NOT_CONNECTED',handle:async()=>json(503,{status:'NOT_CONNECTED'})};
  const c=checkConfig(config);
  if(!['verifyToken','appSecret','accessToken'].every(k=>c[k].startsWith('fixture-'))||typeof resolveLinkedIdentity!=='function'||agent?.status!=='SIMULATION_ONLY'||typeof supportRoute!=='string'||!/^https:\/\/wakad-circle\.web\.app\/?$/.test(supportRoute))throw Error('Only synthetic provider and verified local help route allowed in fixture');
@@ -77,20 +77,22 @@ function createMetaWebhook({mode='disabled',config,http,resolveLinkedIdentity,ag
    const recipientKey=sha(m.from);
    const job=(recipientTails.get(recipientKey)||Promise.resolve()).then(async()=>{try{
     if(Math.floor(now()/1000)-m.timestamp>=WINDOW_SEC){seen.set(key,'expired');return;}
-    const cmd=m.body.trim().toUpperCase();let reply;
-    if(cmd==='STOP'){stopped.add(recipientKey);reply='Replies stopped. Send START to resume. No marketing messages.';}
-    else if(stopped.has(recipientKey)&&cmd!=='START'){seen.set(key,'suppressed');return;}
+    const cmd=m.body.trim().toUpperCase();let reply,outboxClaim=null;
+    const linkCommand=m.body.trim().match(/^LINK ([A-Za-z0-9_-]{32})$/i);
+    if(linkCommand&&linkStore){const linked=await linkStore.consumeLink(m.from,linkCommand[1]);if(linked)stopped.delete(recipientKey);reply=linked?'Wakad account linked. MENU to browse.':'Invalid, expired or used linking challenge.';}
+    else if(cmd==='STOP'){if(linkStore)await linkStore.optOut(m.from);stopped.add(recipientKey);reply=linkStore?'Replies stopped. Re-link from your verified Wakad account to resume. No marketing messages.':'Replies stopped. Send START to resume. No marketing messages.';}
+    else if((stopped.has(recipientKey)||(linkStore&&await linkStore.linkStatus(m.from)==='opted-out'))&&cmd!=='START'){seen.set(key,'suppressed');return;}
     else{
-     const link=await resolveLinkedIdentity(m.from);
+     const link=await resolveLinkedIdentity(m.from),stored=linkStore?await linkStore.resolve(m.from):null;
      // A signed sender ID proves receipt context, NOT that a Wakad account is linked.
-     if(!link?.verifiedAccountLink||link.synthetic!==true||link.waId!==m.from||typeof link.contact!=='string'||!link.contact)reply='Link and verify your Wakad account in '+supportRoute+' before ordering.';
+     if((linkStore&&(!stored||stored.uid!==link?.uid))||!link?.verifiedAccountLink||link.synthetic!==true||link.waId!==m.from||typeof link.contact!=='string'||!link.contact)reply='Link and verify your Wakad account in '+supportRoute+' before ordering.';
      else if(cmd==='START'){stopped.delete(recipientKey);reply='Replies resumed for your order conversation. MENU or HUMAN for assistance.';}
      else if(cmd==='HUMAN')reply='No live staff handoff is connected in this prototype. For staff assistance use the verified store contact in '+supportRoute;
-     else {const answer=await agent.onMessage({source:'SIMULATION_ONLY',contact:link.contact,id:key,body:m.body});reply=answer.text;if(['HELP','HI','HELLO'].includes(cmd))reply+='\nHUMAN for staff contact route; STOP to suppress replies.';}
+     else {const answer=await agent.onMessage({source:'SIMULATION_ONLY',contact:link.contact,id:key,body:m.body});reply=answer.text;if(linkStore){if(!answer.outboxId){seen.set(key,'suppressed');return;}outboxClaim=await linkStore.claimOutbox(answer.outboxId,m.from);if(!outboxClaim){seen.set(key,'suppressed');return;}reply=outboxClaim.text;}else if(['HELP','HI','HELLO'].includes(cmd))reply+='\nHUMAN for staff contact route; STOP to suppress replies.';}
     }
     // Linked fixture only. No unsolicited sends, payment details, marketing, or blind re-send.
     if(Math.floor(now()/1000)-m.timestamp>=WINDOW_SEC){seen.set(key,'expired');return;}
-    const outcome=await send(m.from,reply);seen.set(key,outcome.status);processed++;
+    const outcome=await send(m.from,reply);if(outboxClaim)await linkStore.finalizeOutbox(outboxClaim,outcome.status);seen.set(key,outcome.status);processed++;
    }catch{seen.set(key,'uncertain');blocked++;}});
    recipientTails.set(recipientKey,job);await job; if(recipientTails.get(recipientKey)===job)recipientTails.delete(recipientKey);
   }
