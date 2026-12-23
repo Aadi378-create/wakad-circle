@@ -2,7 +2,7 @@ const {onCall,HttpsError}=require('firebase-functions/v2/https');
 const {initializeApp}=require('firebase-admin/app');
 const {getFirestore,FieldValue}=require('firebase-admin/firestore');
 const {validateCheckoutTotal,nextAddressRate,validateProduct,quote,fulfillmentDetails,validateAddress,orderTransition,nextOrderRate,nextProductRevision}=require('./domain.cjs');
-const payment=require('./payments.cjs'),{randomBytes}=require('node:crypto');
+const payment=require('./payments.cjs'),{randomBytes,createHash}=require('node:crypto');
 initializeApp();const db=getFirestore(),options={enforceAppCheck:process.env.ENFORCE_APP_CHECK==='true',region:'asia-south1',maxInstances:5,invoker:'public',cors:[...(process.env.FUNCTIONS_EMULATOR==='true'?['http://localhost:4175']:[]),'https://wakad-circle.web.app','https://wakad-circle.firebaseapp.com','https://wakad-kissan.web.app','https://wakad-kissan.firebaseapp.com','https://wakad-kissan-kirana.peakedbeam2.chatgpt.site']};
 function signedIn(request){if(!request.auth||!request.auth.token.phone_number)throw new HttpsError('unauthenticated','Sign in with your phone number first.');}
 function owner(request){signedIn(request);if(request.auth.token.shopkeeper!==true)throw new HttpsError('permission-denied','Only the shopkeeper can make this change.');}
@@ -12,9 +12,11 @@ exports.placeOrder=onCall(options,async request=>{
   signedIn(request);const details=validate(()=>fulfillmentDetails(request.data));
   const key=request.data.requestId;if(typeof key!=='string'||!/^[a-zA-Z0-9-]{16,80}$/.test(key))throw new HttpsError('invalid-argument','Invalid checkout request.');
   const lines=request.data.items;if(!Array.isArray(lines)||!lines.length||lines.length>50||lines.some(l=>!l||!Number.isSafeInteger(l.id)||l.id<1))throw new HttpsError('invalid-argument','Invalid basket.');
+  const {pickupAt,...stableDetails}=details;
+  const requestHash=createHash('sha256').update(JSON.stringify([stableDetails,request.data.expectedTotal,request.data.paymentChoice||'cash',lines.map(l=>({id:l.id,qty:l.qty})).sort((a,b)=>a.id-b.id)])).digest('hex');
   const orderRef=db.collection('orders').doc(request.auth.uid+'_'+key);
   return db.runTransaction(async tx=>{
-    const previous=await tx.get(orderRef);if(previous.exists)return {id:orderRef.id,total:previous.data().total,status:previous.data().status};
+    const previous=await tx.get(orderRef);if(previous.exists){if(previous.data().requestHash&&previous.data().requestHash!==requestHash)throw new HttpsError('already-exists','This checkout belongs to a different order. Review My orders before retrying.');return {id:orderRef.id,total:previous.data().total,status:previous.data().status}};
     const settings=await tx.get(db.doc('store/config'));const availability=require('./updates.cjs').availability(settings.exists?settings.data():null);if(!availability.open)throw new HttpsError('failed-precondition',availability.message);
     const rateRef=db.collection('orderLimits').doc(request.auth.uid),rateSnapshot=await tx.get(rateRef);
     let rate;try{rate=nextOrderRate(rateSnapshot.exists?rateSnapshot.data():null,Date.now())}catch(err){throw new HttpsError('resource-exhausted',err.message)}
@@ -24,7 +26,7 @@ exports.placeOrder=onCall(options,async request=>{
     try{validateCheckoutTotal(request.data.expectedTotal,bill)}catch(e){throw new HttpsError('failed-precondition',e.message)}
     const paymentDetails=validate(()=>payment.choice(request.data,bill.total));
     bill.items.forEach(i=>tx.update(db.collection('products').doc(String(i.id)),{stock:catalog.get(i.id).stock-i.qty,revision:(catalog.get(i.id).revision||0)+1}));
-    const order={...details,...bill,...paymentDetails,paymentRef:'WC'+randomBytes(8).toString('hex'),uid:request.auth.uid,phone:request.auth.token.phone_number,status:'Pending confirmation',stockReleased:false,date:new Date().toISOString(),createdAt:FieldValue.serverTimestamp()};
+    const order={...details,...bill,...paymentDetails,requestHash,paymentRef:'WC'+randomBytes(8).toString('hex'),uid:request.auth.uid,phone:request.auth.token.phone_number,status:'Pending confirmation',stockReleased:false,date:new Date().toISOString(),createdAt:FieldValue.serverTimestamp()};
     tx.set(rateRef,rate);
     tx.set(orderRef,order);return {id:orderRef.id,total:order.total,status:order.status};
   });
