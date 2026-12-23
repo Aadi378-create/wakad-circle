@@ -5,9 +5,10 @@ const {chat}=require('./chat.cjs'),{quote}=require('./domain.cjs');
 const norm=text=>text.trim().toLowerCase().replace(/[?!.,]+$/g,'').replace(/\s+/g,' ');
 const rupee=n=>'₹'+Number(n).toFixed(2);
 const fresh=(fulfillment='pickup')=>({step:'items',cart:[],name:'Demo Customer',fulfillment,...(fulfillment==='delivery'?{address:'Synthetic Demo Address Wakad 411057'}:{pickupMinutes:30})});
-const welcome='Hi there! 👋 I’m Rupesh Traders, your automated grocery assistant.\n\nI can help you find groceries, build a basket and arrange a test pickup or delivery.\n\nWhat can I get for you today?';
+const welcome='Hi there! 👋 I’m Rupesh Traders, your automated grocery assistant.\n\nFor the easiest self-service experience, visit our shop website to browse the full catalog, choose your packs and check out yourself.\n\nPrefer help here? I’m happy to answer questions or help build your basket. What can I get for you today?';
 function intent(text){
  const t=norm(text).replace(/^(?:please |can you |could you |would you )/,'').replace(/ please$/,'');
+ if(/^(website|shop website|website link|send (?:me )?(?:the )?(?:website|link)|order online|open (?:the )?(?:website|shop)|shop online|webstore|वेबसाइट)$/.test(t))return 'website';
  if(/^(reset|start over|new order|naya order|फिर से|नया ऑर्डर)$/.test(t))return 'reset';
  if(/^(hello|hi|hey|hey there|namaste|namaskar|नमस्ते|हेलो|good (morning|evening|afternoon))\b/.test(t)&&t.split(' ').length<=4)return 'greet';
  if(/^(help|commands|what can you do|how (does this work|do i order)|kaise order|मदद|कैसे ऑर्डर)/.test(t))return 'help';
@@ -30,7 +31,7 @@ function intent(text){
  return 'unknown';
 }
 function createConversation({context,classify=async()=>null}){
- let state=fresh(),lastOrder=null,tail=Promise.resolve(),locale='en';
+ let state=fresh(),lastOrder=null,tail=Promise.resolve(),locale='en',turns=0,lastOffer=-10,websiteCTA=false;
  const reviewState=()=>{if(state.step==='ordered')return 'That order has already been sent. Say STATUS for updates, or RESET for a new basket.';if(state.step==='choose')return 'Before reviewing the order, choose a listed pack, say YES to add it or NO to skip it. You can also ask what is already in your basket.';if(!state.cart.length)return 'Your basket is empty. Tell me a product and quantity to get started, like “two milk packs”.';return null};
  const list=()=>state.cart.map(p=>'• '+p.qty+' × '+p.name+' ('+p.unit+') — '+rupee(p.price*p.qty)).join('\n');
  function basket(){if(!state.cart.length)return 'Your basket is empty.'+(state.step==='choose'?' There’s a suggested pack waiting for your approval; say YES to add it or NO to skip it.':' Tell me what you’d like to buy.');const bill=quote(state.cart,new Map(state.cart.map(p=>[p.id,{...p,stock:p.qty}])),state.fulfillment,true);return 'Here’s what is in your basket:\n\n'+list()+'\n\nSubtotal '+rupee(bill.total-bill.deliveryFee)+(bill.deliveryFee?' + delivery '+rupee(bill.deliveryFee):'')+' = '+rupee(bill.total)+'.'+(state.step==='choose'?' There is also a pack awaiting your decision.':' You can review the full order before confirming.')};
@@ -80,20 +81,22 @@ function createConversation({context,classify=async()=>null}){
   return prefix+'Let’s check your order together.\n\n'+list()+'\n\n'+(state.fulfillment==='pickup'?'Pickup · in 30 min (demo)\nPay at the store':'Delivery · synthetic address\nSimulated prepaid UPI only')+'\nTotal: '+rupee(state.total)+'\n\nDoes this look right? Say “confirm order” to place the test order, or keep shopping.';
  }
  async function respond(text){
-  context.beginTurn?.();const t=norm(text);let action=intent(text);
+  context.beginTurn?.();turns++;websiteCTA=false;const t=norm(text);let action=intent(text);
   if(/[\u0900-\u097f]|\b(haan|nahi|kitna|chahiye|kya|bhai|kar do|namaste)\b/i.test(text))locale='hi';else if(text.split(/\s+/).length>4)locale='en';
   if(action==='unknown'&&/\?|^(what|how|where|can you tell|could you tell|tell me|kya|kitna|kaise)\b/i.test(text)){
    const inferred=await classify(text);if(['basket','catalog','price','status','help'].includes(inferred))action=inferred;
   }
+  if(['website','greet','reset'].includes(action)||(turns-lastOffer>=3&&(['catalog','price','budget'].includes(action)||(action==='unknown'&&state.step==='items')))){websiteCTA=true;lastOffer=turns;}
   switch(action){
+   case 'website':return 'Here’s the shop website. You can browse the full catalog, choose packs and complete your order yourself. I’ll be here if you’d rather ask questions or need help.';
    case 'reset':if(state.id)lastOrder=state.id;state=fresh();return welcome;
    case 'greet':return state.cart.length?'Hi again! '+basket():(locale==='hi'?'Namaste! 👋 Main Rupesh Traders ka automated shopping assistant hoon. Aaj kya chahiye?':welcome);
    case 'help':return 'Happy to help!\n\n• Tell me what you need and the quantity.\n• I’ll show you matching packs and prices.\n• Review your basket, then explicitly confirm the test order.\n\nWhat would you like to buy?';
    case 'basket':return basket();
    case 'status':return status();
-   case 'catalog':return catalog(text);
-   case 'budget':return budget(text);
-   case 'price':return catalog(text,true);
+   case 'catalog':return (await catalog(text))+(websiteCTA?'\n\nFor the full catalog and self-checkout, the shop website is a convenient option.':'');
+   case 'budget':return (await budget(text))+(websiteCTA?'\n\nYou can compare more packs and check out independently on the shop website.':'');
+   case 'price':return (await catalog(text,true))+(websiteCTA?'\n\nThe shop website lets you browse current options and check out yourself.':'');
    case 'review':{const block=reviewState();if(block)return block;state.step='items';await chat(state,'cart',context);return reviewCopy()}
    case 'confirm':{const block=reviewState();if(block)return block;if(state.step!=='confirm'){state.step='items';await chat(state,'cart',context);return reviewCopy('Let’s review before placing anything.\n\n')}const answer=await chat(state,'confirm',context);if(state.id){lastOrder=state.id;const order=await context.order(state.id);return 'Order received! ✅\n\n'+answer+'\n\nThis is a synthetic order; no real payment or delivery. '+(order?.status?'Status: '+order.status+'. ':'')+'You can ask me for an update anytime.'}return answer}
    case 'yes':if(state.step==='choose')return friendlyNative('yes');if(state.step==='confirm')return 'Please explicitly say “confirm order” if you agree with the reviewed total and fulfillment.';return 'What would you like me to add? Tell me a product and quantity.';
@@ -115,6 +118,6 @@ function createConversation({context,classify=async()=>null}){
     return friendlyNative(text);
   }
  }
- return {welcome,suggestions,queue(text){const job=tail.then(()=>respond(text));tail=job.catch(()=>{});return job},get state(){return state}};
+ return {welcome,suggestions,queue(text){const job=tail.then(()=>respond(text));tail=job.catch(()=>{});return job},get state(){return state},get websiteCTA(){return websiteCTA}};
 }
 module.exports={createConversation,intent,fresh,welcome};
