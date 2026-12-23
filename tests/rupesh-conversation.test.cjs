@@ -9,3 +9,15 @@ test('friendly multi-item journey, actual catalog budget and contextual suggesti
 test('unavailable alternative is grounded, not silently substituted',async()=>{const {c,count}=fixture();const answer=await c.queue('unobtainable spicy noodles');assert.match(answer,/exact pack/);assert.match(answer,/brand or size/);assert.match(answer,/Amul Taaza/);assert.equal(c.state.cart.length,0);assert.equal(count(),0)});
 
 test('website-first offer stays helpful and does not repeat during confirmation',async()=>{const {c,count}=fixture();assert.match(c.welcome,/shop website/);const cat=await c.queue('what is available?');assert.match(cat,/shop website/);assert.equal(c.websiteCTA,true);await c.queue('2 amul taza doodh');assert.equal(c.websiteCTA,false);await c.queue('yes');assert.equal(c.websiteCTA,false);await c.queue('review my order');assert.equal(c.websiteCTA,false);assert.equal(count(),0);await c.queue('confirm order');assert.equal(count(),1);assert.equal(c.websiteCTA,false);const site=await c.queue('website link');assert.match(site,/shop website/);assert.equal(c.websiteCTA,true)});
+
+test('repeat last canonical synthetic order: copy fresh editable basket, recheck packs/prices, never autosubmit',async()=>{
+ const rows=products.map(x=>({...x})),orders=new Map();let writes=0;
+ const context={catalog:async()=>rows,product:async id=>rows.find(p=>p.id===id),ai:async()=>[],place:async data=>{const id='order-'+(++writes);orders.set(id,{status:'Pending confirmation',paymentStatus:'Unpaid',total:data.expectedTotal,items:data.items.map(({id,name,qty,price})=>({id,name,qty,price}))});return {id,total:data.expectedTotal}},order:async id=>orders.get(id),paymentInstruction:'SIMULATED ONLY'};
+ const c=createConversation({context});assert.match(await c.queue('repeat last order'),/no completed checkout/i);
+ await c.queue('2 amul taza doodh, 1 kg atta');await c.queue('yes');await c.queue('yes');await c.queue('review my order');await c.queue('confirm order');assert.equal(writes,1);
+ await c.queue('reset');rows[0].price=260;rows[1].stock=0;
+ const copy=await c.queue('repeat last order');assert.match(copy,/new editable basket/);assert.match(copy,/Price changes/);assert.match(copy,/₹260/);assert.match(copy,/Unavailable packs not added/);assert.match(copy,/atta/);assert.equal(writes,1);
+ assert.match(await c.queue('repeat last order'),/already have a basket/);assert.equal(writes,1);
+ await c.queue('change milk to 1');assert.match(await c.queue('confirm'),/review before placing/);assert.equal(writes,1);
+ await c.queue('confirm order');assert.equal(writes,2);assert.equal(orders.get('order-2').total,260);await c.queue('confirm order');assert.equal(writes,2);
+});
