@@ -1,4 +1,4 @@
-const CACHE='wakad-circle-shell-v13';
+const CACHE='wakad-circle-shell-v14';
 const SHELL=['./hero-produce.svg','./device-state.js','./customer-notifications.js','./next-core.js','./next.css','./profile.js','./order-updates.js','./index.html','./style.css?v=4','./app.js','./offers.js','./commerce.js','./payments-core.js','./payments-ui.js','./payments.css?v=1','./vendor/qrcode.js','./commerce.css?v=4','./auth-ui.js','./cart-core.js','./firebase.js','./cloud-session.js','./firebase-config.js','./pwa.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>(k.startsWith('wakad-circle-shell-')||k.startsWith('wakad-kissan-shell-'))&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
