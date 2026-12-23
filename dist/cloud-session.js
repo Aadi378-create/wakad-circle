@@ -23,5 +23,21 @@
   }
   return {start,stop,refresh};
  }
- const api={persistentAuth,orderChannel};if(typeof module==='object')module.exports=api;else root.WCSession=api;
+ // Coalesce visibility, focus and online events into a single lifecycle transition.
+ function foregroundLifecycle(win,doc,change){
+  let current;
+  const sync=()=>{const active=doc.visibilityState!=='hidden'&&(!doc.hasFocus||doc.hasFocus())&&win.navigator.onLine!==false;if(active!==current){current=active;change(active)}};
+  const events=[[win,'focus'],[win,'blur'],[win,'online'],[win,'offline'],[doc,'visibilitychange']];
+  for(const [target,event] of events)target.addEventListener(event,sync);
+  sync();
+  return ()=>{for(const [target,event] of events)target.removeEventListener(event,sync)};
+ }
+ // Unsubscribe while inactive, ignoring callbacks queued before cancellation.
+ function subscriptionGroup(){
+  let version=0,stops=[];
+  function stop(){version++;for(const unsubscribe of stops)unsubscribe();stops=[]}
+  function start(subscribe){stop();const current=version;const guard=fn=>(...args)=>{if(current===version)fn(...args)};subscribe((listen)=>stops.push(listen(guard)))}
+  return {start,stop};
+ }
+ const api={persistentAuth,orderChannel,foregroundLifecycle,subscriptionGroup};if(typeof module==='object')module.exports=api;else root.WCSession=api;
 })(typeof window==='object'?window:this);
